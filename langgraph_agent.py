@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-LangGraph Agent with Query Agent and Tavily Search Tool
-The Query Agent is bound with tools and can decide when to search
+LangGraph Agent with Research and Writer Workflow
+1. Query Agent - Searches using Tavily tool
+2. Writer Agent - Converts research into blog articles
 """
 
 import os
@@ -12,9 +13,9 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
 
-# Import the tool and agent
+# Import tools and agents
 from tools import get_tools
-from agents import create_query_agent
+from agents import create_query_agent, create_writer_agent
 
 
 # Define the state for our graph
@@ -58,9 +59,38 @@ def should_continue(state: AgentState):
     return "end"
 
 
+def writer_node(state: AgentState) -> AgentState:
+    """
+    Node that converts research results into a blog article.
+    Takes the tool results and formats them into an engaging article.
+    """
+    messages = state["messages"]
+    
+    # Get the last tool message (research results)
+    tool_messages = [msg for msg in messages if hasattr(msg, 'content') and isinstance(msg.content, str)]
+    
+    if not tool_messages:
+        return {"messages": [AIMessage(content="No research data available to write an article.")]}
+    
+    # Get the research content from the last tool result
+    research_content = tool_messages[-1].content
+    
+    print(f"\n✍️ Writing blog article from research...")
+    
+    # Create writer agent
+    writer_agent = create_writer_agent()
+    
+    # Write the article
+    article = writer_agent.write_article(research_content)
+    
+    # Return updated state with article
+    return {"messages": [AIMessage(content=article)]}
+
+
 def create_graph() -> StateGraph:
     """
     Create and return the LangGraph workflow.
+    Flow: agent -> tools -> writer -> END
     """
     # Get tools and create ToolNode (auto-executes tools)
     tools = get_tools()
@@ -72,6 +102,7 @@ def create_graph() -> StateGraph:
     # Add nodes
     workflow.add_node("agent", agent_node)
     workflow.add_node("tools", tool_node)  # ToolNode handles execution automatically
+    workflow.add_node("writer", writer_node)  # Writer converts research to article
     
     # Set entry point
     workflow.set_entry_point("agent")
@@ -86,8 +117,11 @@ def create_graph() -> StateGraph:
         }
     )
     
-    # After tools execute, END (don't go back to agent)
-    workflow.add_edge("tools", END)
+    # After tools execute, go to writer to create article
+    workflow.add_edge("tools", "writer")
+    
+    # After writer creates article, END
+    workflow.add_edge("writer", END)
     
     # Compile the graph
     return workflow.compile()
@@ -101,7 +135,7 @@ def run_agent(query: str):
         query: The question or search query
     """
     print("=" * 60)
-    print("🤖 LangGraph Agent with Query Agent + Tavily Tool")
+    print("🤖 Research & Writer Agent Workflow")
     print("=" * 60)
     
     # Create the graph
@@ -115,9 +149,9 @@ def run_agent(query: str):
     # Run the agent
     result = graph.invoke(initial_state)
     
-    # Print the final response
+    # Print the final response (blog article)
     print("\n" + "=" * 60)
-    print("📝 Agent Response:")
+    print("� BLOG ARTICLE:")
     print("=" * 60)
     final_message = result["messages"][-1]
     print(final_message.content)
@@ -130,18 +164,18 @@ def main():
     """
     Main function to run the agent interactively.
     """
-    print("\n👋 Welcome to LangGraph Agent with Tool Binding!")
-    print("The Query Agent has Tavily search tool bound and can decide when to use it.\n")
+    print("\n👋 Welcome to Research & Writer Agent!")
+    print("Flow: Research Agent (Tavily Search) → Writer Agent (Blog Article)\n")
     
     while True:
-        query = input("\n💬 Enter your question (or 'quit' to exit): ").strip()
+        query = input("\n💬 Enter your topic (or 'quit' to exit): ").strip()
         
         if query.lower() in ['quit', 'exit', 'q']:
             print("\n👋 Goodbye!")
             break
         
         if not query:
-            print("❌ Please enter a valid question.")
+            print("❌ Please enter a valid topic.")
             continue
         
         try:

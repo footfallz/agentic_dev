@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """
-Query Agent - Creates optimized search queries and can use tools
-This agent takes user input and can search directly using tools
+Agents Module - Central registry for all agents
+- Query Agent: Creates optimized search queries and uses tools
+- Writer Agent: Converts research into blog articles (imported from writer.py)
 """
 
 import os
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
+
+# Import Writer Agent from its own module
+from writer import create_writer_agent, WriterAgent
+
+# Expose all agents and their factory functions
+__all__ = ['QueryAgent', 'create_query_agent', 'WriterAgent', 'create_writer_agent']
 
 
 class QueryAgent:
